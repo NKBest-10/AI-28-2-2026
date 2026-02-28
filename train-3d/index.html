@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Train Tracker | Sukrit Oracle High-Fidelity</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Outfit:wght@500;800&family=Prompt:wght@300;400&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #000000;
+            --accent: #a855f7;
+            /* Purple accent for locomotive */
+            --path-glow: #6366f1;
+            --text-primary: #fff;
+            --text-secondary: #94a3b8;
+            --glass: rgba(0, 0, 0, 0.6);
+        }
+
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            font-family: 'Inter', sans-serif;
+            color: white;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 25px;
+            box-sizing: border-box;
+            z-index: 10;
+        }
+
+        .header-glass {
+            background: var(--glass);
+            backdrop-filter: blur(15px);
+            padding: 20px 25px;
+            border-radius: 12px;
+            border: 1px solid rgba(168, 85, 247, 0.3);
+            /* Purple glow border */
+            align-self: flex-start;
+            box-shadow: 0 0 20px rgba(168, 85, 247, 0.1);
+        }
+
+        .header-glass h1 {
+            margin: 0;
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--accent);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .point-label {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-left: 3px solid #10b981;
+            /* Default green battery */
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            color: white;
+            pointer-events: none;
+            backdrop-filter: blur(4px);
+            transform: translate(-50%, -100%);
+            margin-top: -15px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            white-space: nowrap;
+            z-index: 5;
+        }
+
+        .point-label .battery {
+            font-family: 'Prompt', sans-serif;
+            font-weight: bold;
+            display: block;
+            margin-top: 2px;
+            font-size: 0.7rem;
+        }
+
+        .point-label.low-battery {
+            border-left-color: #ef4444;
+        }
+
+        /* Red */
+        .point-label.med-battery {
+            border-left-color: #f59e0b;
+        }
+
+        /* Yellow */
+
+        .header-glass p {
+            margin: 8px 0 0 0;
+            color: #10b981;
+            /* Green status text */
+            font-family: 'Prompt', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 300;
+        }
+
+        .stats-info {
+            margin-top: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .hint-text {
+            margin-top: 12px;
+            font-size: 0.7rem;
+            color: #475569;
+        }
+
+        .footer-branding {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.75rem;
+            color: #334155;
+            letter-spacing: 0.5px;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        /* Bloom/Glow effects are handled in Three.js */
+    </style>
+</head>
+
+<body>
+    <div id="canvas-container"></div>
+
+    <div class="overlay">
+        <div class="header-glass">
+            <h1>🚂 3D Train Tracker</h1>
+            <p id="status-tag">ข้อมูลพร้อมทำงาน (328 จุดพิกัด)</p>
+
+            <div class="stats-info">
+                <span>ระยะทาง: <b id="progress-percent">0%</b></span>
+                <span class="hint-text">* สามารถใช้เมาส์คลิก/ซูม/หมุนดูรอบๆ ได้อิสระ</span>
+            </div>
+        </div>
+
+        <div></div> <!-- Spacer -->
+    </div>
+
+    <div class="footer-branding">
+        Generated by <b>Antigravity Oracle</b> | "The Oracle Keeps the Human Human"
+    </div>
+
+    <!-- Three.js Bundle (Global Builds) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <!-- Post-processing for Bloom -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+
+    <script>
+        // --- GPS Dataset ---
+        const gpsData = [
+            { lat: 18.464717, lon: 99.05675, place: "Mueang Lamphun", battery: "80%" },
+            { lat: 18.456181, lon: 99.057669, place: "Mueang Lamphun", battery: "80%" },
+            { lat: 18.456107, lon: 99.087873, place: "Mae Tha", battery: "78%" },
+            { lat: 18.392756, lon: 99.265662, place: "Hang Chat", battery: "69%" },
+            { lat: 18.312283, lon: 99.413179, place: "Mueang Lampang", battery: "64%" },
+            { lat: 18.275846, lon: 99.47753, place: "Mueang Lampang", battery: "62%" },
+            { lat: 18.256232, lon: 99.655373, place: "Mae Mo", battery: "57%" },
+            { lat: 18.297822, lon: 99.86354, place: "Mae Mo", battery: "52%" },
+            { lat: 18.211666, lon: 99.871989, place: "Long", battery: "49%" },
+            { lat: 18.080372, lon: 99.879712, place: "Long", battery: "47%" },
+            { lat: 18.032004, lon: 99.922519, place: "Long", battery: "46%" },
+            { lat: 17.97274, lon: 100.052057, place: "Den Chai", battery: "42%" },
+            { lat: 17.839016, lon: 100.046134, place: "Mueang Uttaradit", battery: "40%" },
+            { lat: 17.723428, lon: 100.126752, place: "Mueang Uttaradit", battery: "37%" },
+            { lat: 17.594402, lon: 100.093817, place: "Mueang Uttaradit", battery: "34%" },
+            { lat: 16.817458, lon: 100.25806, place: "Mueang Phitsanulok", battery: "29%" },
+            { lat: 16.817754, lon: 100.258196, place: "Mueang Phitsanulok", battery: "35%" },
+            { lat: 16.834723, lon: 100.213696, place: "Mueang Phitsanulok", battery: "31%" }
+        ];
+
+        // --- Core Scene ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000000);
+
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 1, 100000);
+        camera.position.set(1200, 1800, 3200);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // --- Post Processing ---
+        const renderScene = new THREE.RenderPass(scene, camera);
+        const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+        bloomPass.threshold = 0.1;
+        bloomPass.strength = 1.2;
+        bloomPass.radius = 0.55;
+
+        const composer = new THREE.EffectComposer(renderer);
+        composer.addPass(renderScene);
+        composer.addPass(bloomPass);
+
+        // --- Geography Setup ---
+        const scale = 3000;
+        const refLat = 18.0;
+        const refLon = 99.5;
+
+        function getPos(lat, lon) {
+            return new THREE.Vector3(
+                (lon - refLon) * scale,
+                0,
+                -(lat - refLat) * scale
+            );
+        }
+
+        const points = gpsData.map(d => getPos(d.lat, d.lon));
+        const curve = new THREE.CatmullRomCurve3(points);
+
+        // --- Visual Assets ---
+        // 1. Grid
+        const grid = new THREE.GridHelper(20000, 40, 0x111827, 0x030712);
+        grid.position.y = -10;
+        scene.add(grid);
+
+        // 2. Glowing Path
+        const pathGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(300));
+        const pathMat = new THREE.LineBasicMaterial({ color: 0x6366f1, linewidth: 2 });
+        const pathLine = new THREE.Line(pathGeo, pathMat);
+        scene.add(pathLine);
+
+        // 3. Icosahedron Markers (Wireframe)
+        const icoGeo = new THREE.IcosahedronGeometry(15, 1);
+        const icoMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.6 });
+
+        points.forEach((p, idx) => {
+            const m = new THREE.Mesh(icoGeo, icoMat);
+            m.position.copy(p);
+            scene.add(m);
+        });
+
+        // 4. Stylized Train (Purple Locomotive)
+        const trainGroup = new THREE.Group();
+
+        // Base Locomotive (Purple Box)
+        const locoGeo = new THREE.BoxGeometry(40, 50, 60);
+        const locoMat = new THREE.MeshPhongMaterial({ color: 0xa855f7 });
+        const locomotive = new THREE.Mesh(locoGeo, locoMat);
+        trainGroup.add(locomotive);
+
+        // Funnel (Grey Cylinder)
+        const funnelGeo = new THREE.CylinderGeometry(8, 12, 25, 16);
+        const funnelMat = new THREE.MeshPhongMaterial({ color: 0x94a3b8 });
+        const funnel = new THREE.Mesh(funnelGeo, funnelMat);
+        funnel.position.set(0, 35, 15);
+        trainGroup.add(funnel);
+
+        // Cargo Bed (Blue Box)
+        const cargoGeo = new THREE.BoxGeometry(40, 40, 60);
+        const cargoMat = new THREE.MeshPhongMaterial({ color: 0x3b82f6 });
+        const cargo = new THREE.Mesh(cargoGeo, cargoMat);
+        cargo.position.set(0, -5, -60);
+        trainGroup.add(cargo);
+
+        // Light attached to train
+        const trainLight = new THREE.PointLight(0xa855f7, 5, 2000);
+        trainLight.position.set(0, 50, 0);
+        trainGroup.add(trainLight);
+
+        scene.add(trainGroup);
+
+        // --- HTML Floating Labels ---
+        const labels = [];
+        const container = document.getElementById('canvas-container');
+
+        gpsData.forEach((d, i) => {
+            const el = document.createElement('div');
+            el.className = 'point-label';
+
+            let colorCls = '';
+            const battVal = parseInt(d.battery);
+            if (battVal < 30) colorCls = 'low-battery';
+            else if (battVal < 50) colorCls = 'med-battery';
+            if (colorCls) el.classList.add(colorCls);
+
+            el.innerHTML = `${d.place} <span class="battery">⚡ ${d.battery}</span>`;
+            container.appendChild(el);
+
+            labels.push({
+                element: el,
+                pos: points[i]
+            });
+        });
+
+        // Ambient Lights
+        scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(1000, 2000, 1000);
+        scene.add(dirLight);
+
+        // --- Animation ---
+        let t = 0;
+        const progressEl = document.getElementById('progress-percent');
+        const tempV = new THREE.Vector3();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            t += 0.0004;
+            if (t > 1) t = 0;
+
+            const pos = curve.getPointAt(t);
+            const tangent = curve.getTangentAt(t);
+
+            trainGroup.position.copy(pos);
+            trainGroup.lookAt(pos.clone().add(tangent));
+
+            // Update UI
+            progressEl.innerText = `${Math.round(t * 100)}%`;
+
+            // Update Labels
+            labels.forEach(lbl => {
+                tempV.copy(lbl.pos);
+                tempV.project(camera);
+
+                // Check if behind camera
+                if (tempV.z > 1) {
+                    lbl.element.style.opacity = 0;
+                    return;
+                }
+
+                const x = (tempV.x * .5 + .5) * window.innerWidth;
+                const y = (tempV.y * -.5 + .5) * window.innerHeight;
+
+                lbl.element.style.left = `${x}px`;
+                lbl.element.style.top = `${y}px`;
+                lbl.element.style.opacity = 1;
+            });
+
+            controls.update();
+            composer.render();
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+        console.log("SUKRIT ORACLE: ENGINE AWAKENED.");
+    </script>
+</body>
+
+</html>
